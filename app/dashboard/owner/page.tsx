@@ -201,7 +201,7 @@ export default function OwnerDashboardPage() {
               </h1>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Visão executiva do proprietário, equipe de agentes (`MANAGER`) e auditoria
+              Visão executiva do proprietário, equipe de agentes e auditoria
             </p>
           </div>
         </div>
@@ -242,7 +242,7 @@ export default function OwnerDashboardPage() {
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Agentes (MANAGER)
+                  Agentes
                 </span>
                 <p className="text-2xl font-extrabold mt-1 text-sky-600 dark:text-sky-400">
                   {stats.managersCount}
@@ -313,7 +313,7 @@ export default function OwnerDashboardPage() {
                 </div>
 
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-4">
-                  Se o e-mail já existir na base, o usuário será promovido a <strong className="text-slate-800 dark:text-slate-200">MANAGER</strong>. Caso contrário, uma nova conta de agente será criada.
+                  Se o e-mail já existir na base, o usuário será promovido a <strong className="text-slate-800 dark:text-slate-200">Agente</strong>. Caso contrário, uma nova conta de agente será criada.
                 </p>
 
                 <form onSubmit={handleCreateOrPromoteManager} className="space-y-4">
@@ -321,7 +321,7 @@ export default function OwnerDashboardPage() {
                     <label className={labelClass}>Nome Completo</label>
                     <input
                       type="text"
-                      placeholder="Ex: Marina Silva"
+                      placeholder="Ex: Peter Parker"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className={inputClass}
@@ -395,7 +395,7 @@ export default function OwnerDashboardPage() {
                     disabled={submitting}
                     className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all disabled:opacity-50"
                   >
-                    {submitting ? 'Salvando...' : 'Salvar Agente (MANAGER)'}
+                    {submitting ? 'Salvando...' : 'Salvar Agente'}
                   </button>
                 </form>
               </section>
@@ -415,7 +415,7 @@ export default function OwnerDashboardPage() {
 
                   {managers.length === 0 ? (
                     <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
-                      Nenhum agente (`MANAGER`) cadastrado ainda.
+                      Nenhum agente cadastrado ainda.
                     </p>
                   ) : (
                     <div className="divide-y divide-slate-200 dark:divide-slate-800">
