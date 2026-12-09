@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -38,7 +38,7 @@ interface ClientProfile {
   trips?: ClientTrip[];
 }
 
-export default function ClientDetailPage() {
+function ClientDetailContent() {
   const params = useParams<{ id: string }>();
   const clientId = params?.id || '';
 
@@ -264,5 +264,19 @@ export default function ClientDetailPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function ClientDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen w-full bg-slate-50 dark:bg-[#080d1a] flex items-center justify-center text-xs text-slate-500 dark:text-slate-400">
+          Carregando ficha do cliente...
+        </div>
+      }
+    >
+      <ClientDetailContent />
+    </Suspense>
   );
 }
