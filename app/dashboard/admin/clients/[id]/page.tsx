@@ -11,6 +11,7 @@ import {
   Plane,
   Plus,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import Sidebar from '@/components/SideBar';
 import { ClientDocumentsSection } from '@/components/ClientDocumentsSection';
@@ -27,6 +28,31 @@ interface ClientTrip {
   };
 }
 
+interface GroupMemberRef {
+  id?: string;
+  userId?: string;
+  clientId?: string;
+  user?: { id?: string; name?: string; email?: string };
+}
+
+interface ClientTravelGroup {
+  id: string;
+  name?: string;
+  title?: string;
+  destination?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  inviteCode?: string | null;
+  members?: GroupMemberRef[];
+  participants?: GroupMemberRef[];
+  memberIds?: string[];
+  _count?: {
+    members?: number;
+    participants?: number;
+    trips?: number;
+  };
+}
+
 interface ClientProfile {
   id: string;
   name: string;
@@ -38,6 +64,25 @@ interface ClientProfile {
   trips?: ClientTrip[];
 }
 
+function groupIncludesClient(group: ClientTravelGroup, targetClientId: string): boolean {
+  if (Array.isArray(group.memberIds) && group.memberIds.includes(targetClientId)) {
+    return true;
+  }
+
+  const list = [
+    ...(Array.isArray(group.members) ? group.members : []),
+    ...(Array.isArray(group.participants) ? group.participants : []),
+  ];
+
+  return list.some(
+    (m) =>
+      m.userId === targetClientId ||
+      m.clientId === targetClientId ||
+      m.id === targetClientId ||
+      m.user?.id === targetClientId
+  );
+}
+
 function ClientDetailContent() {
   const params = useParams<{ id: string }>();
   const clientId = params?.id || '';
@@ -45,6 +90,7 @@ function ClientDetailContent() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [client, setClient] = useState<ClientProfile | null>(null);
   const [trips, setTrips] = useState<ClientTrip[]>([]);
+  const [groups, setGroups] = useState<ClientTravelGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -59,13 +105,18 @@ function ClientDetailContent() {
         ? { Authorization: `Bearer ${token}` }
         : {};
 
-      const [clientsRes, tripsRes] = await Promise.all([
+      const [clientsRes, tripsRes, groupsRes] = await Promise.all([
         fetch('/api/admin/clients', {
           cache: 'no-store',
           credentials: 'include',
           headers,
         }),
         fetch('/api/admin/trips', {
+          cache: 'no-store',
+          credentials: 'include',
+          headers,
+        }),
+        fetch('/api/admin/groups', {
           cache: 'no-store',
           credentials: 'include',
           headers,
@@ -94,12 +145,22 @@ function ClientDetailContent() {
         const tripsData = await tripsRes.json();
         const allTrips: Array<ClientTrip & { userId?: string; clientId?: string }> =
           Array.isArray(tripsData) ? tripsData : tripsData.trips || [];
-        const filtered = allTrips.filter(
+        const filteredTrips = allTrips.filter(
           (t) => t.userId === clientId || t.clientId === clientId
         );
-        setTrips(filtered);
+        setTrips(filteredTrips);
       } else if (Array.isArray(found.trips)) {
         setTrips(found.trips);
+      }
+
+      if (groupsRes.ok) {
+        const groupsData = await groupsRes.json();
+        const allGroups: ClientTravelGroup[] = Array.isArray(groupsData)
+          ? groupsData
+          : groupsData.groups || groupsData.travelGroups || [];
+        setGroups(allGroups.filter((g) => groupIncludesClient(g, clientId)));
+      } else {
+        setGroups([]);
       }
     } catch (err: unknown) {
       setError(
@@ -252,6 +313,78 @@ function ClientDetailContent() {
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+            </section>
+
+            {/* Viagens em Grupo */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4 transition-colors">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                  VIAGENS EM GRUPO ({groups.length})
+                </h2>
+              </div>
+
+              {groups.length === 0 ? (
+                <div className="py-10 px-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-dashed border-slate-300 dark:border-slate-800 text-center space-y-2">
+                  <Users
+                    size={28}
+                    className="mx-auto text-slate-400 dark:text-slate-500"
+                  />
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Este cliente ainda não participa de nenhuma viagem em grupo.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {groups.map((grp) => {
+                    const groupName = grp.name || grp.title || 'Grupo de Viagem';
+                    const memberCount =
+                      grp._count?.members ??
+                      grp._count?.participants ??
+                      grp.members?.length ??
+                      grp.participants?.length ??
+                      0;
+
+                    return (
+                      <div
+                        key={grp.id}
+                        className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {groupName}
+                          </p>
+                          {memberCount > 0 && (
+                            <span className="px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-400 text-[11px] font-semibold shrink-0">
+                              {memberCount} {memberCount === 1 ? 'membro' : 'membros'}
+                            </span>
+                          )}
+                        </div>
+
+                        {grp.destination && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                            <MapPin size={12} className="text-sky-500" />
+                            <span>{grp.destination}</span>
+                          </p>
+                        )}
+
+                        {(grp.startDate || grp.endDate) && (
+                          <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                            <Calendar size={12} />
+                            <span>
+                              {grp.startDate
+                                ? new Date(grp.startDate).toLocaleDateString('pt-BR')
+                                : 'A definir'}
+                              {grp.endDate
+                                ? ` até ${new Date(grp.endDate).toLocaleDateString('pt-BR')}`
+                                : ''}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
