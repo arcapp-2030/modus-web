@@ -1,5 +1,5 @@
 'use client';
-
+import { ChangePasswordSection } from '@/components/ChangePasswordSection';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -624,6 +624,8 @@ export default function SettingsPage() {
               })}
             </div>
           </section>
+
+          <ChangePasswordSection />
 
           <div className="pt-2 flex justify-end">
             <button
