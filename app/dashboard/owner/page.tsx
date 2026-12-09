@@ -1,5 +1,6 @@
 'use client';
 
+import { authStorage } from '@/lib/auth-storage';
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -7,8 +8,10 @@ import {
   Briefcase,
   Building2,
   CheckCircle2,
+  Copy,
   KeyRound,
   Menu,
+  RefreshCw,
   ShieldAlert,
   UserPlus,
   Users,
@@ -52,6 +55,8 @@ interface AgencyStats {
 }
 
 export default function OwnerDashboardPage() {
+  const [resettingManagerId, setResettingManagerId] = useState<string | null>(null);
+  const [copiedPassword, setCopiedPassword] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
@@ -120,6 +125,60 @@ export default function OwnerDashboardPage() {
   useEffect(() => {
     loadAgencyData();
   }, [loadAgencyData]);
+
+  // 3. Handler para regerar senha do MANAGER:
+const handleResetManagerPassword = async (mgr: ManagerSummary) => {
+  const confirmed = window.confirm(
+    `Deseja regerar uma nova senha provisória para ${mgr.name} (${mgr.email})? A senha anterior deixará de funcionar imediatamente.`
+  );
+  if (!confirmed) return;
+
+  setResettingManagerId(mgr.id);
+  setFeedback('');
+  setGeneratedPassword('');
+  setCopiedPassword(false);
+  setError('');
+
+  try {
+    const token = authStorage.getToken?.();
+    const res = await fetch(`/api/owner/managers/${mgr.id}/reset-password`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Erro ao regerar senha do agente.');
+    }
+
+    setFeedback(data.message || `Nova senha gerada para ${mgr.name}.`);
+    if (data.newPassword) {
+      setGeneratedPassword(data.newPassword);
+    }
+
+    await loadAgencyData();
+  } catch (err: unknown) {
+    setError(
+      err instanceof Error ? err.message : 'Erro ao regerar senha do agente.'
+    );
+  } finally {
+    setResettingManagerId(null);
+  }
+};
+
+const handleCopyPassword = async () => {
+  if (!generatedPassword) return;
+  try {
+    await navigator.clipboard.writeText(generatedPassword);
+    setCopiedPassword(true);
+    setTimeout(() => setCopiedPassword(false), 2000);
+  } catch {
+    // fallback silencioso
+  }
+};
+
+
 
   const handleCreateOrPromoteManager = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,20 +337,29 @@ export default function OwnerDashboardPage() {
             </section>
 
             {/* Feedback / Erros */}
+          
             {feedback && (
-              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-400 space-y-1">
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-400 space-y-2">
                 <div className="flex items-center gap-2 font-semibold">
                   <CheckCircle2 size={16} />
                   <span>{feedback}</span>
                 </div>
                 {generatedPassword && (
-                  <p className="flex items-center gap-1.5 pl-6 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2 pl-6 text-[11px]">
                     <KeyRound size={13} />
-                    <span>Senha provisória gerada:</span>
-                    <code className="px-1.5 py-0.5 rounded bg-emerald-500/20 font-mono font-bold">
+                    <span>Nova senha provisória:</span>
+                    <code className="px-2 py-0.5 rounded bg-emerald-500/20 font-mono font-bold select-all">
                       {generatedPassword}
                     </code>
-                  </p>
+                    <button
+                      type="button"
+                      onClick={handleCopyPassword}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600/15 hover:bg-emerald-600/25 font-semibold transition-colors"
+                    >
+                      <Copy size={12} />
+                      <span>{copiedPassword ? 'Copiada!' : 'Copiar'}</span>
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -451,6 +519,21 @@ export default function OwnerDashboardPage() {
                             <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                               {mgr._count.managedGroups} grupos
                             </span>
+                            <button
+  type="button"
+  disabled={resettingManagerId === mgr.id}
+  onClick={() => handleResetManagerPassword(mgr)}
+  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors disabled:opacity-50"
+  title="Regerar senha do agente"
+>
+  <RefreshCw
+    size={12}
+    className={resettingManagerId === mgr.id ? 'animate-spin' : ''}
+  />
+  <span>
+    {resettingManagerId === mgr.id ? 'Gerando...' : 'Regerar Senha'}
+  </span>
+</button>
                           </div>
                         </div>
                       ))}
