@@ -346,6 +346,7 @@ export default function OwnerDashboardPage() {
                     </label>
                     <input
                       type="password"
+                      autoComplete="new-password"
                       placeholder="Mínimo 6 caracteres"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}

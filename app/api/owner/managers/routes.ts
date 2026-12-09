@@ -47,7 +47,7 @@ async function getAuthenticatedAdmin(request: Request) {
 
 // --------------------------------------------------------
 // GET /api/owner/managers
-// Lista todos os agentes (MANAGER) e métricas globais
+// Retorna stats, lista de MANAGER e recentLogs para /dashboard/owner
 // --------------------------------------------------------
 export async function GET(request: Request) {
   try {
@@ -59,49 +59,83 @@ export async function GET(request: Request) {
       );
     }
 
-    const [managers, totalClients, totalTrips, totalGroups] = await Promise.all([
-      prisma.user.findMany({
-        where: { role: 'MANAGER' },
-        orderBy: { createdAt: 'desc' },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          phone: true,
-          city: true,
-          state: true,
-          role: true,
-          status: true,
-          createdAt: true,
-          _count: {
-            select: {
-              managedClients: true,
-              managedTrips: true,
+    const [rawManagers, clientsCount, tripsCount, groupsCount, logs] =
+      await Promise.all([
+        prisma.user.findMany({
+          where: { role: 'MANAGER' },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+            city: true,
+            state: true,
+            status: true,
+            createdAt: true,
+            _count: {
+              select: {
+                managedClients: true,
+                managedTrips: true,
+              },
             },
           },
-        },
-      }),
-      prisma.user.count({ where: { role: 'USER' } }),
-      prisma.trip.count(),
-      prisma.travelGroup.count(),
-    ]);
+        }),
+        prisma.user.count({ where: { role: 'USER' } }),
+        prisma.trip.count(),
+        prisma.travelGroup.count(),
+        prisma.auditLog.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          include: {
+            user: {
+              select: { name: true, email: true, role: true },
+            },
+          },
+        }),
+      ]);
+
+    const managerIds = rawManagers.map((m) => m.id);
+    const groupCountsByManager =
+      managerIds.length > 0
+        ? await prisma.travelGroup.groupBy({
+            by: ['managerId'],
+            where: { managerId: { in: managerIds } },
+            _count: { _all: true },
+          })
+        : [];
+
+    const groupCountMap = new Map<string, number>();
+    for (const g of groupCountsByManager) {
+      groupCountMap.set(g.managerId, g._count._all);
+    }
+
+    const managers = rawManagers.map((m) => ({
+      ...m,
+      _count: {
+        managedClients: m._count?.managedClients ?? 0,
+        managedTrips: m._count?.managedTrips ?? 0,
+        managedGroups: groupCountMap.get(m.id) ?? 0,
+      },
+    }));
 
     return NextResponse.json(
       {
-        managers,
-        summary: {
-          totalManagers: managers.length,
-          totalClients,
-          totalTrips,
-          totalGroups,
+        stats: {
+          managersCount: managers.length,
+          clientsCount,
+          tripsCount,
+          groupsCount,
         },
+        managers,
+        recentLogs: logs,
       },
       { status: 200 }
     );
   } catch (error) {
     console.error('Erro em GET /api/owner/managers:', error);
     return NextResponse.json(
-      { error: 'Erro interno ao carregar agentes da agência.' },
+      { error: 'Erro interno ao carregar dados da agência.' },
       { status: 500 }
     );
   }
@@ -151,7 +185,6 @@ export async function POST(request: Request) {
       select: { id: true, name: true, email: true, role: true },
     });
 
-    // Se já existe e o proprietário quer promover para MANAGER
     if (existing) {
       if (existing.role === 'MANAGER') {
         return NextResponse.json(
@@ -181,12 +214,8 @@ export async function POST(request: Request) {
             id: true,
             name: true,
             email: true,
-            phone: true,
-            city: true,
-            state: true,
             role: true,
             status: true,
-            createdAt: true,
           },
         });
 
@@ -206,29 +235,25 @@ export async function POST(request: Request) {
 
       return NextResponse.json(
         {
-          message: 'Usuário promovido para MANAGER com sucesso!',
+          message: 'Usuário promovido para Agente (MANAGER) com sucesso!',
           manager: promoted,
         },
         { status: 200 }
       );
     }
 
-    // Criação de novo agente do zero
     if (!name) {
       return NextResponse.json(
-        { error: 'O nome do novo agente é obrigatório.' },
+        { error: 'Informe o nome completo para criar um novo agente.' },
         { status: 400 }
       );
     }
 
-    if (password.length < 6) {
-      return NextResponse.json(
-        { error: 'A senha inicial deve ter no mínimo 6 caracteres.' },
-        { status: 400 }
-      );
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
+    const hasCustomPassword = password.length >= 6;
+    const initialPassword = hasCustomPassword
+      ? password
+      : `Modus#${Math.random().toString(36).slice(-8)}`;
+    const passwordHash = await bcrypt.hash(initialPassword, 10);
 
     const created = await prisma.$transaction(async (tx) => {
       const manager = await tx.user.create({
@@ -246,12 +271,8 @@ export async function POST(request: Request) {
           id: true,
           name: true,
           email: true,
-          phone: true,
-          city: true,
-          state: true,
           role: true,
           status: true,
-          createdAt: true,
         },
       });
 
@@ -271,8 +292,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       {
-        message: 'Agente (MANAGER) criado com sucesso!',
+        message: 'Novo agente (MANAGER) criado com sucesso!',
         manager: created,
+        generatedPassword: hasCustomPassword ? undefined : initialPassword,
       },
       { status: 201 }
     );
